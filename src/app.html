@@ -6158,6 +6158,8 @@ function init(){
                 if(window._bsResolveDeep) newPage = window._bsResolveDeep(viewAs);
                 if(newPage){
                   v11openDeep(newPage);
+                  // R179: роль пришла позже ссылки: встреча из уведомления открывается и после смены роли (раньше оставалось расписание)
+                  if(window._v67meet || window._v67pay) v67deepAfter(0);
                   return;
                 }
                 // Роль сменилась: открываем стартовую страницу новой роли
@@ -6813,6 +6815,7 @@ async function loadAllData(opts){
         // Роль сменилась: глубокая ссылка, если была, иначе стартовая страница роли
         var dl = window._bsResolveDeep ? window._bsResolveDeep(viewAs) : null;
         v11openDeep(dl || (viewAs === 'lead' ? 'diagnostic' : 'home'));
+        if(dl && (window._v67meet || window._v67pay)) setTimeout(function(){ v67deepAfter(0); }, 0); // R179
       }
     }
     v114auto();
