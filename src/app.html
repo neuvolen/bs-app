@@ -1359,7 +1359,7 @@
       </div>
     </div>
     <div class="form-group">
-      <label class="form-label">Сумма к оплате (₸)</label>
+      <label class="form-label">Сумма за весь период (₸)</label>
       <input class="form-input money-input" type="text" inputmode="numeric" id="arDebt" placeholder="0" value="" data-raw="0">
     </div>
     <div class="form-group">
@@ -1377,6 +1377,15 @@
       <div class="picker" style="grid-template-columns:1fr 1fr">
         <button class="pick-btn selected" id="arFmtOff" onclick="setArFormat('Офлайн')">Офлайн</button>
         <button class="pick-btn" id="arFmtOn" onclick="setArFormat('Онлайн')">Онлайн</button>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">На какой период зашёл</label>
+      <div class="picker" style="grid-template-columns:1fr 1fr 1fr 1fr">
+        <button class="pick-btn" id="arM1" onclick="setArMonths(1)">1 мес</button>
+        <button class="pick-btn selected" id="arM3" onclick="setArMonths(3)">3 мес</button>
+        <button class="pick-btn" id="arM6" onclick="setArMonths(6)">6 мес</button>
+        <button class="pick-btn" id="arM12" onclick="setArMonths(12)">12 мес</button>
       </div>
     </div>
     <div class="form-group">
@@ -13053,6 +13062,7 @@ function submitPayment(){
 
 let arFormat = 'Офлайн';
 let arVisits = 3;
+let arMonths = 3; // R187: на какой период зашёл (владелец 02.12)
 
 function initAddResident(){
   document.getElementById('arName').value = '';
@@ -13061,6 +13071,7 @@ function initAddResident(){
   arDebt.dataset.raw = '0';
   arFormat = 'Офлайн';
   arVisits = 3;
+  setArMonths(3);
   document.getElementById('arFmtOff').classList.add('selected');
   document.getElementById('arFmtOn').classList.remove('selected');
   document.getElementById('arT3').classList.add('selected');
@@ -13091,6 +13102,11 @@ function setArFormat(fmt){
   document.getElementById('arFmtOn').classList.toggle('selected', fmt==='Онлайн');
 }
 
+function setArMonths(n){
+  arMonths = n;
+  [1, 3, 6, 12].forEach(function(m){ var b = document.getElementById('arM' + m); if(b) b.classList.toggle('selected', m === n); });
+}
+
 function setArVisits(n){
   arVisits = n;
   document.getElementById('arT3').classList.toggle('selected', n===3);
@@ -13110,14 +13126,14 @@ async function submitAddResident(){
     var chatId = window._convertingChatId;
     window._convertingChatId = null;
     showToast('"'+name+'" переведён в резиденты');
-    callAction('convertToResident', {chatId:chatId, name:name, debt:debt, visits:arVisits, format:arFormat, tariff:debt, partner:partner}).then(function(){
+    callAction('convertToResident', {chatId:chatId, name:name, debt:debt, visits:arVisits, format:arFormat, months:arMonths, tariff:debt, partner:partner}).then(function(){
       reloadSubscribers();
       loadAllData();
     });
     return;
   }
   showToast('Резидент "'+name+'" добавлен');
-  callAction('addResident', {name, tariff: debt, debt, visits: arVisits, source, format: arFormat, partner:partner}).then(loadAllData);
+  callAction('addResident', {name, tariff: debt, debt, visits: arVisits, source, format: arFormat, months: arMonths, partner:partner}).then(loadAllData);
 }
 
 
