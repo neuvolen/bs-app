@@ -3667,6 +3667,16 @@
   .v3-acts button { height: 64px; border-radius: 12px; border: 1px solid #262626; background: #0E0E0E; color: #FFFFFF; font-family: inherit; font-size: 11px; font-weight: 800;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer; }
   .v3-acts button.on { background: #FFFFFF; color: #000; border-color: #FFFFFF; }
+  /* R190: исключение в 1 клик в карточке резидента (команда) */
+  .v190-exc { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 10px; padding: 13px 16px; text-align: left; font-family: inherit; color: #FFFFFF; border: 1px solid #262626; background: #0E0E0E; border-radius: 14px; cursor: pointer; }
+  .v190-exc .m { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .v190-exc b { font-size: 15px; font-weight: 800; }
+  .v190-exc span.t { font-size: 12px; color: #9A9A9A; }
+  .v190-sw { flex: 0 0 46px; height: 28px; border-radius: 14px; background: #333333; position: relative; transition: background .18s; }
+  .v190-sw i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF; transition: transform .18s; }
+  .v190-exc.on .v190-sw { background: #FFFFFF; }
+  .v190-exc.on .v190-sw i { background: #000000; transform: translateX(18px); }
+  .v190-exc[disabled] { opacity: .6; }
   .v3-text { padding: 14px 16px; font-size: 13px; line-height: 1.6; white-space: pre-wrap; }
   .v3-feed { margin: 0 4px; display: flex; flex-direction: column; gap: 12px; }
   .v3-feed .it { display: flex; gap: 12px; }
@@ -10384,6 +10394,40 @@ function v70partner(name){
   if(isRealAdmin && viewAs === 'admin'){ openResidentProfile(p); return; }
   if(typeof showResidentDetail === 'function') showResidentDetail(name);
 }
+// R190 (владелец 04.12): «в 1 клик сделать резидента исключением». Переключатель в карточке резидента
+// (только команда): тот же флаг, что «Исключение для отчётов» на платформе, сохраняется на сервере сразу
+function v190excRow(r){
+  var on = !!(r && r.isExcluded);
+  return '<button type="button" class="v190-exc' + (on ? ' on' : '') + '" id="v190exc" onclick="v190exc()" aria-pressed="' + on + '">' +
+    '<span class="m"><b>Исключение</b><span class="t">' + (on ? 'Штрафов и напоминаний об отчётах нет' : 'Отчёты и штрафы как у всех') + '</span></span>' +
+    '<span class="v190-sw" aria-hidden="true"><i></i></span></button>';
+}
+function v190paint(r){
+  var b = document.getElementById('v190exc'); if(!b || !r) return;
+  b.outerHTML = v190excRow(r);
+}
+function v190set(r, on){
+  r.isExcluded = on;
+  ((cache && cache.residents) || []).forEach(function(x){ if(x && x.name === r.name) x.isExcluded = on; });
+}
+function v190exc(){
+  var r = window._v3CardRes; if(!r || window._v190busy) return;
+  var to = !r.isExcluded;
+  window._v190busy = true;
+  v190set(r, to); v190paint(r);
+  try{ if(window.Telegram && Telegram.WebApp && Telegram.WebApp.HapticFeedback) Telegram.WebApp.HapticFeedback.selectionChanged(); }catch(e){}
+  var first = String(r.name || '').split(' ')[0];
+  callAction('setException', {name: r.name, value: to ? 'Да' : 'Нет'}).then(function(j){
+    window._v190busy = false;
+    if(!j || j.error || j.ok === false){
+      v190set(r, !to); v190paint(r);
+      showToast('Не сохранилось' + (j && (j.detail || j.error) ? ': ' + (j.detail || j.error) : ', попробуйте ещё раз'));
+      return;
+    }
+    showToast(first + ': ' + (to ? 'исключение включено' : 'исключение снято'));
+    try{ if(typeof loadAllData === 'function') loadAllData(); }catch(e){}
+  });
+}
 function openResidentProfile(r0){
   var r = Object.assign({}, v3prof(r0) || {}, r0);
   var adm = isRealAdmin && viewAs === 'admin';
@@ -10404,6 +10448,7 @@ function openResidentProfile(r0){
       '<button onclick="v3fineFor()">' + navIcon('alert', 20) + 'Штраф</button>' +
       '<button onclick="v3meetFor()">' + navIcon('cal', 20) + 'Встреча</button>' +
       '<button onclick="v3write(window._v3CardRes)">' + navIcon('msg', 20) + 'Написать</button></div>';
+    h += v190excRow(r0);
     var debt = Number(r.debt) || 0;
     var uf = v3unpaidFines(r.name);
     var debtCap = debt <= 0 ? 'оплачено' : ((Number(r.debtRenew) || 0) > 0 ? 'продление ' + v2money(r.debtRenew) : (uf.length ? 'штраф ' + String(uf[uf.length - 1].date || '').slice(0, 5) : 'долг'));
