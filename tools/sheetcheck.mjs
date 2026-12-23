@@ -357,11 +357,32 @@ async function meetingsPass(b) {
   const att = await p.evaluate(() => document.getElementById('attendModal').classList.contains('show') && document.querySelectorAll('#attendList input').length);
   check('Календарь: «Встреча прошла» у офлайн дня открывает «Кто был на встрече»', !!att, att);
   await closeAll(p);
+  // R222: офлайн-день (две и больше офлайн-встречи в один час) переносится разом, и через Новый год («02.01» без года)
+  const mv = await p.evaluate(async names => {
+    const keep = cache.schedule, d = new Date(); d.setDate(d.getDate() + 10);
+    const dm = String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0');
+    cache.schedule = names.map(n => ({ res: n, date: dm, time: '11:00', link: 'Офис BS, Алматы', format: 'Офлайн' })).concat([{ res: 'Созвон', date: dm, time: '11:00', call: 'https://app.bxclub.kz/call/x', format: 'Онлайн' }]);
+    showDayMeetings(dm + '.' + d.getFullYear());
+    const btns = [...document.querySelectorAll('#dayMeetsBody [data-offmove]')]; const n = btns.length; if (n) btns[0].click();
+    await new Promise(r => setTimeout(r, 500));
+    const sel = document.querySelector('#offDateGrid .selected'), title = document.getElementById('offTitle').textContent, tm = document.querySelector('#offTimeGrid .selected');
+    let sent = null; const was = window.callAction; window.callAction = async (a, q) => { sent = Object.assign({ a }, q); return { ok: true, count: 3 }; };
+    const nx = new Date(d); nx.setDate(nx.getDate() + 1);
+    const go = document.getElementById('offGo'), r = go.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === go;
+    go.click(); await new Promise(r => setTimeout(r, 400)); window.callAction = was;
+    const left = cache.schedule.filter(e => e.date === dm).map(e => e.res);
+    const res = { n, title, sel: sel && sel.dataset.date, want: nx.toLocaleDateString('ru-RU'), tm: tm && tm.dataset.time, sent, dm, left, open: document.getElementById('offlineGroupModal').classList.contains('show'), hit };
+    openOfflineGroupModal(); res.back = document.getElementById('offTitle').textContent + '|' + go.textContent + '|' + document.getElementById('offNote').hidden; closeModal('offlineGroupModal');
+    cache.schedule = keep; return res;
+  }, [NAMES[0], NAMES[2], NAMES[4]]);
+  check('Офлайн день: одна кнопка «Перенести весь офлайн день», новая дата по умолчанию на день позже', mv.n === 1 && mv.title === 'Перенести офлайн день' && mv.sel === mv.want && mv.tm === '11:00', mv);
+  check('Офлайн день: «Перенести всех» видна и отправляет один перенос, созвон остаётся', mv.hit && !!mv.sent && mv.sent.a === 'moveOfflineDay' && mv.sent.oldDate === mv.dm && mv.sent.newDate === mv.want && mv.left.join() === 'Созвон' && !mv.open, mv);
+  check('Офлайн день: после переноса создание нового дня прежнее', mv.back === 'Офлайн день для всех|Создать офлайн день|true', mv.back);
   check('Встречи: без ошибок на странице', !errs.length, errs);
   await ctx.close();
 }
 
-const b = await chromium.launch();
+const b = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 try {
   for (const [w, h] of [[390, 560], [390, 844]]) await sheetsPass(b, w, h);
   await meetingsPass(b);

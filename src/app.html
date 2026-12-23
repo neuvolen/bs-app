@@ -1424,12 +1424,13 @@
 <div class="modal-bg" id="offlineGroupModal">
   <div class="modal">
     <div class="modal-handle"></div>
-    <div class="modal-title">Офлайн день для всех</div>
+    <div class="modal-title" id="offTitle">Офлайн день для всех</div>
+    <div id="offNote" style="font-size:13px;line-height:1.45;color:#B5B5B5;margin:-6px 0 14px" hidden></div>
     <div class="form-label">Дата</div>
     <div class="pick-grid" id="offDateGrid"></div>
     <div class="form-label">Время начала</div>
     <div class="pick-grid" id="offTimeGrid"></div>
-    <div class="modal-actions"><button class="btn btn-primary" onclick="submitOfflineGroup()">Создать офлайн день</button><button class="btn btn-secondary" onclick="closeModal('offlineGroupModal')">Отмена</button></div>
+    <div class="modal-actions"><button class="btn btn-primary" id="offGo" onclick="submitOfflineGroup()">Создать офлайн день</button><button class="btn btn-secondary" onclick="closeModal('offlineGroupModal')">Отмена</button></div>
   </div>
 </div>
 
@@ -9004,6 +9005,12 @@ function showDayMeetings(dateStr){
   var h = '';
   window._v94day = list;
   var adm = isRealAdmin && viewAs === 'admin';
+  var offSeen = {};
+  list.forEach(function(ev, i){ // R222: офлайн-день целиком, одной кнопкой над списком
+    var t = v67hhmm(ev.time); if(offSeen[t] || !v107fmt(ev).offline || !offDayOf(ev).length) return;
+    offSeen[t] = 1;
+    h += '<button type="button" class="btn btn-primary" data-offmove="1" style="margin:0 0 12px" onclick="closeModal(\'dayMeetsModal\');openOfflineMove(window._v94day[' + i + '])">Перенести весь офлайн день, ' + v2esc(t) + '</button>';
+  });
   list.forEach(function(ev, i){
     // R107: формат как в списке и в листе действий (созвон на платформе: ev.call, без ссылки Meet)
     var f = v107fmt(ev);
@@ -9146,12 +9153,18 @@ function meetingCard(ev, idx){
 }
 
 
+// R222: дата встречи без года («02.01»): ближайший такой день. В конце декабря январские встречи считались прошлогодними:
+// без отсчёта, в начале списка, а «В Google Calendar» ставил прошлый год
+function bsYear(d, m, y){
+  if(y) return Number(y);
+  var n = new Date();
+  return n.getFullYear() + (new Date(n.getFullYear(), m - 1, d).getTime() < n.getTime() - 180 * 864e5 ? 1 : 0);
+}
 function parseScheduleKey(ev){
   if(!ev || !ev.date) return 9999999999;
   try {
     var dp = ev.date.split('.');
-    var y = new Date().getFullYear();
-    var d = new Date(y, parseInt(dp[1])-1, parseInt(dp[0]));
+    var d = new Date(bsYear(parseInt(dp[0]), parseInt(dp[1]), dp[2]), parseInt(dp[1])-1, parseInt(dp[0]));
     if(ev.time){
       var tp = ev.time.split(':');
       d.setHours(parseInt(tp[0]), parseInt(tp[1]||0));
@@ -9163,8 +9176,8 @@ function parseScheduleKey(ev){
 function countdownText(date, time){
   if(!date) return {text:'', urgent:false};
   try {
-    const [d,m] = date.split('.').map(Number);
-    const y = new Date().getFullYear();
+    const [d,m,y0] = date.split('.').map(Number);
+    const y = bsYear(d, m, y0);
     const [h,min] = (time||'00:00').split(':').map(Number);
     const dt = new Date(y, m-1, d, h, min);
     const diff = dt - new Date();
@@ -10685,6 +10698,7 @@ function showMeetingDetail(ev){
   var alreadyConfirmed = localStorage.getItem(confirmKey);
   var who = !isEvent && !isDay && ev.res ? resByName(ev.res) : null;
   var canWrite = canEdit && who && v11canWrite(who);
+  var offDay = canEdit && !isEvent && !isOnline && offDayOf(ev).length > 1;
   var E = 'window._v94ev';
   var A = E + '.res,' + E + '.date,' + E + '.time';
   var place = isEvent ? (ev.link || '') : (ev.call || v155noMeet(ev.link) || (isOnline ? 'Созвон на платформе: ссылка придёт в Telegram' : ''));
@@ -10701,7 +10715,8 @@ function showMeetingDetail(ev){
     ${ev.call?`<a class="btn btn-primary" href="${v2esc(ev.call)}" target="_blank" onclick="event.preventDefault();v9open(this.href)">Войти в созвон</a>`:''}
     ${!canEdit?`<button class="btn btn-success" onclick="confirmMeeting(${A})" ${alreadyConfirmed?'disabled style="opacity:0.6"':''}>${alreadyConfirmed?'✓ Подтверждено':'Подтвердить участие'}</button>`:''}
     ${canEdit?`<button class="btn btn-success" onclick="onMeetingDoneClick(${A},${isOnline?'true':'false'})">${isEvent ? 'Мероприятие прошло' : 'Встреча прошла'}</button>`:''}
-    ${canEdit?`<button class="btn btn-secondary" onclick="openEditMeeting(${A})">Перенести</button>`:''}
+    ${offDay?`<button class="btn btn-secondary" onclick="closeDetail();openOfflineMove(${E})">Перенести весь офлайн день</button>`:''}
+    ${canEdit?`<button class="btn btn-secondary" onclick="openEditMeeting(${A})">${offDay?'Перенести только эту встречу':'Перенести'}</button>`:''}
     ${canWrite?`<button class="btn btn-secondary" onclick="closeDetail();v11write(resByName(${E}.res))">Написать резиденту</button>`:''}
     <button class="btn btn-secondary" onclick="addToCalendar(${E}.date,${E}.time,${E}.res,${E}.call||${E}.link||'')">В Google Calendar</button>
     ${canEdit&&!isEvent&&!isDay&&ev.res?`<button class="btn btn-danger" onclick="meetingMissed(${A})">Не пришёл без предупреждения</button>`:''}
@@ -10846,9 +10861,9 @@ function confirmMeeting(res, date, time){
 }
 
 function addToCalendar(date, time, res, link){
-  const [d,m] = date.split('.').map(Number);
+  const [d,m,y0] = date.split('.').map(Number);
   const [h,min] = (time||'00:00').split(':').map(Number);
-  const y = new Date().getFullYear();
+  const y = bsYear(d, m, y0);
   const start = new Date(y, m-1, d, h, min);
   const end = new Date(start.getTime() + 60*60*1000);
   const fmt2 = (dt) => dt.toISOString().replace(/-|:|\.\d+/g,'').substring(0,15)+'Z';
@@ -12888,8 +12903,57 @@ function deleteFine(){
 }
 
 var offSelDate='', offSelTime='';
+// R222 (владелец 23.12: «создал офлайн день на 2 января, хочу перенести на 3… сделать, чтобы можно было перенести именно разом»):
+// весь офлайн-день переносится одной записью. Тот же лист, что при создании, со своей датой и временем
+function offDayOf(ev){
+  if(!ev || !isRealAdmin || viewAs !== 'admin') return [];
+  var dm = function(e){ return String(e.date || '').split('.').slice(0, 2).map(Number).join('.'); };
+  if(!(v22start(ev) > new Date().setHours(0, 0, 0, 0))) return [];
+  var l = (cache.schedule || []).filter(function(e){ return dm(e) === dm(ev) && v67hhmm(e.time) === v67hhmm(ev.time) && v107fmt(e).offline; });
+  return l.length > 1 ? l : [];
+}
+function openOfflineMove(ev){
+  var l = offDayOf(ev); if(!l.length) return;
+  openOfflineGroupModal();
+  window._offMove = {date: ev.date, time: v67hhmm(ev.time), list: l};
+  document.getElementById('offTitle').textContent = 'Перенести офлайн день';
+  var n = document.getElementById('offNote'); n.hidden = false;
+  n.textContent = 'Сейчас: ' + ev.date + ', ' + v67hhmm(ev.time) + '. Перенесутся встречи всех, кто идёт, каждому придёт одно сообщение с новой датой.';
+  document.getElementById('offGo').textContent = 'Перенести всех';
+  var was = new Date(v22start(ev)), d0 = new Date(was), t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  d0.setHours(0, 0, 0, 0); d0.setDate(d0.getDate() - 6); if(d0 < t0) d0 = t0;
+  var nx = new Date(was); nx.setDate(nx.getDate() + 1); offSelDate = nx.toLocaleDateString('ru-RU');
+  var h = '';
+  for(var i = 0; i < 15; i++){
+    var d = new Date(d0); d.setDate(d.getDate() + i); var ds = d.toLocaleDateString('ru-RU');
+    h += '<button class="pick-btn ' + (ds === offSelDate ? 'selected' : '') + '" data-date="' + ds + '" onclick="selectOffDate(this)">' + d.getDate() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '</button>';
+  }
+  document.getElementById('offDateGrid').innerHTML = h;
+  offSelTime = window._offMove.time;
+  var tg = document.getElementById('offTimeGrid');
+  if(!tg.querySelector('[data-time="' + offSelTime + '"]')) tg.insertAdjacentHTML('afterbegin', '<button class="pick-btn" data-time="' + offSelTime + '" onclick="selectOffTime(this)">' + offSelTime + '</button>');
+  selectOffTime(tg.querySelector('[data-time="' + offSelTime + '"]'));
+}
+async function submitOfflineMove(){
+  var m = window._offMove; if(!m || window._movingOffline) return;
+  var nd = offSelDate, nt = offSelTime, b = document.getElementById('offGo');
+  window._movingOffline = true; b.disabled = true; b.textContent = 'Переносим...';
+  var r = await callAction('moveOfflineDay', {oldDate: m.date, oldTime: m.time, newDate: nd, newTime: nt});
+  window._movingOffline = false; b.disabled = false; b.textContent = 'Перенести всех';
+  if(!r || !r.ok){ bsAlert('Не перенеслось', (r && r.error) || 'Нет ответа, попробуйте ещё раз'); return; }
+  closeModal('offlineGroupModal');
+  m.list.forEach(function(e){ e.date = nd.split('.').slice(0, 2).join('.'); e.time = nt; });
+  bsSaveCache();
+  renderAllPages();
+  showToast('Перенесено на ' + nd + ', ' + nt + ': ' + r.count);
+  setTimeout(loadAllData, 2000);
+}
 function openOfflineGroupModal(){
   openModal('offlineGroupModal');
+  window._offMove = null;
+  document.getElementById('offTitle').textContent = 'Офлайн день для всех';
+  document.getElementById('offNote').hidden = true;
+  document.getElementById('offGo').textContent = 'Создать офлайн день';
   // Сетка дат
   var dg = document.getElementById('offDateGrid');
   var html = '';
@@ -12922,6 +12986,7 @@ function selectOffTime(btn){
 }
 async function submitOfflineGroup(){
   if(!offSelDate || !offSelTime){showToast('Выберите дату и время');return;}
+  if(window._offMove){ submitOfflineMove(); return; }
   if(window._creatingOffline){showToast('Уже создаём...');return;}
   window._creatingOffline = true;
   setTimeout(function(){window._creatingOffline = false;}, 5000);
